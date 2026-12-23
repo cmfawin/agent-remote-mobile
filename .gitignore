@@ -1,0 +1,14 @@
+.DS_Store
+._*
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.sqlite*
+*.db
+*.zip
+node_modules/
+.agent-remote/
+devices.json
+*.local.md

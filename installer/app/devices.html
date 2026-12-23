@@ -1,0 +1,115 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>设备管理 · Agent Remote</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f6f7;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#121315;margin:0}
+main{max-width:760px;margin:5vh auto;padding:0 22px}header,.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{font-weight:700;font-size:18px}header>span{display:flex;align-items:center;gap:10px}header svg{width:34px;height:34px;flex:none}
+h1{font-size:26px;margin:24px 0 6px}h2{font-size:17px;margin:0}
+p,small{color:#6b6e74;font-size:13px;margin:6px 0 12px;overflow-wrap:anywhere}
+article{border-radius:18px;box-shadow:0 0 0 1px #1213150a,0 2px 10px #12131508;padding:20px;background:white;margin-top:18px}
+.row{border-top:1px solid #ededef;padding:13px 0;flex-wrap:wrap}.row:first-of-type{border-top:0}
+.row b{display:block}.row small{display:block;margin:2px 0 0}
+button{border:0;font:inherit;font-weight:550;color:white;cursor:pointer;padding:10px 16px;background:#121315;border-radius:14px}button:focus-visible,input:focus-visible{outline:2px solid #121315;outline-offset:2px}
+button.lang{background:none;color:#121315;padding:0;font-size:13px;font-weight:550}button.sub{background:#f0f0f2;color:#121315}button.danger{background:#ffebea;color:#d13434}button:disabled{opacity:.4;cursor:default}
+label{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}input{width:17px;height:17px;accent-color:#121315}
+#approve{margin-top:12px}img{display:block;width:230px;margin:10px auto}#code{font:600 34px/2 ui-monospace,monospace;letter-spacing:5px;text-align:center}
+#notice{color:#121315;font-weight:550}#notice:empty{display:none}code{font-size:12px;background:#ebebed;padding:2px 6px;border-radius:6px}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><span><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="41" fill="#121315"/><path fill="#fff" d="M80 41H100L144 139H121L90 69 59 139H36ZM76 125h28v14H76Z"/></svg>Agent Remote</span><small><span>设备管理 · 仅限本机</span> · <button class="lang" id="lang"></button></small></header>
+<h1>手机访问</h1>
+<p>手机入口：<code id="origin"></code>。已添加的手机打开即可查看 Mac 上 Claude、Codex 和 Antigravity 的本地项目（不含 No folder），每次打开需 Face ID。Mac 须开机、不睡眠并联网。</p>
+<p id="tunnelNote" hidden>当前使用 localhost.run 临时通道：网址可能变化，变化后已添加的手机会失效，需要在这里重新添加。</p>
+<p id="notice" role="status"></p>
+<article>
+ <div class="bar"><h2>已添加的手机</h2><button id="add">添加手机</button></div>
+ <p>开启「允许发送」后，手机可回复 Claude 空闲会话、唤醒 Claude 历史会话，也可在本机 Codex 和 Antigravity 项目中新建会话、回复会话。工具沿用各会话的权限设置，已获准的操作可直接执行。Codex 和 Antigravity 需要确认时，支持的请求可在手机上处理，其余请在 Mac 处理。</p>
+ <div id="list"></div>
+ <div id="recovery" hidden>
+  <b id="recoverName"></b>
+  <div id="digits" style="font:600 29px/2 monospace;letter-spacing:2px"></div>
+  <small>在 iPhone 主屏幕打开 Agent Remote，输入数字后用 Face ID 解锁。5 分钟内有效，只能用一次。</small>
+ </div>
+</article>
+<article id="pair" hidden>
+ <div class="bar"><h2 id="pairTitle">用手机相机扫码</h2><button class="sub" id="cancel">取消</button></div>
+ <p id="pairHint">用 iPhone 相机扫码，在 Safari 打开。如果先看到 ngrok 的提醒页，点 Visit Site。批准后先启用 Face ID 并解锁，再在 10 分钟内用“分享 → 添加到主屏幕”。二维码 10 分钟内有效，只能配对一台。</p>
+ <img id="qr" alt="正在生成二维码" hidden><div id="code"></div>
+ <div id="approveBox" hidden>
+  <label><input type="checkbox" id="send">允许这台手机向所有可用的项目会话发送消息</label>
+
+  <button id="approve">核对无误，批准</button>
+ </div>
+</article>
+</main>
+<script>
+// I18N
+// 页面里的固定文字按浏览器语言显示，须在填入设备信息之前执行
+{
+ const walk=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT)
+ while(walk.nextNode()){const n=walk.currentNode,s=n.data.trim();if(s)n.data=n.data.replace(s,()=>T(s))}
+ document.title=T('设备管理')+' · Agent Remote'
+ document.querySelector('#qr').alt=T('正在生成二维码')
+ const b=document.querySelector('#lang')
+ b.textContent=lang==='zh'?'English':'中文'
+ b.onclick=()=>{setLang(lang==='zh'?'en':'zh');location.reload()}
+}
+const $=s=>document.querySelector(s)
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+const when=t=>t?new Date(t).toLocaleString(locale(),{hourCycle:'h23',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):T('从未')
+async function api(path,data){
+ const r=await fetch(path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data&&JSON.stringify(data),signal:AbortSignal.timeout(6000)})
+ if(!r.ok)throw Error(r.status)
+ return r.json()
+}
+let shownCode='',recoveryHandle='',offline=false
+async function update(){
+ try{
+  const s=await api('/status')
+  if(recoveryHandle&&s.recovery!==recoveryHandle){
+   $('#recovery').hidden=true;$('#digits').textContent='';recoveryHandle=''
+  }
+  $('#origin').textContent=s.origin||T('正在建立通道…')
+  $('#add').disabled=!s.origin||!!s.invite
+  $('#tunnelNote').hidden=s.tunnel!=='lhr'
+  $('#list').innerHTML=s.devices.length?s.devices.map(d=>'<div class="row"><span><b>'+esc(d.name)+'</b><small>'+T`添加于 ${when(d.created)}`+' · '+T`最近使用 ${when(d.seen)}`+' · '+(d.passkey?T('已启用 Face ID'):T('未启用 Face ID'))+(d.stale?' · <b style="display:inline;color:#d13434">'+T('网址已变，已失效')+'</b>':'')+'</small></span>'+
+   '<span style="display:flex;gap:12px;align-items:center"><label><input type="checkbox" data-send="'+d.id+'"'+(d.send?' checked':'')+'>'+T('允许发送')+'</label>'+(d.passkey&&!d.stale?'<button class="sub" data-recover="'+d.id+'">'+T('生成接续码')+'</button>':'')+'<button class="danger" data-revoke="'+d.id+'">'+T('撤销')+'</button></span></div>').join(''):'<p>'+T('还没有添加手机。')+'</p>'
+  for(const x of document.querySelectorAll('[data-recover]'))x.onclick=async()=>{
+   try{
+    const r=await api('/recover',{id:x.dataset.recover})
+    recoveryHandle=r.handle
+    $('#recoverName').textContent=T`${s.devices.find(d=>d.id===x.dataset.recover).name} 的接续码`
+    $('#digits').textContent=r.code.match(/.{4}/g).join(' ')
+    $('#recovery').hidden=false
+   }catch{$('#notice').textContent=T('无法生成接续码，请检查设备授权后重试。')}
+  }
+  for(const x of document.querySelectorAll('[data-send]'))x.onchange=()=>api('/send-toggle',{id:x.dataset.send,send:x.checked}).catch(()=>{$('#notice').textContent=T('未能保存，请重试');update()})
+  for(const x of document.querySelectorAll('[data-revoke]'))x.onclick=async()=>{
+   if(!confirm(T('撤销后这台手机立即无法访问，需要重新扫码添加。确定撤销？')))return
+   await api('/revoke',{id:x.dataset.revoke}).catch(()=>{});update()
+  }
+  const inv=s.invite
+  $('#pair').hidden=!inv
+  if(inv){
+   $('#qr').hidden=!inv.qr||!!inv.code
+   if(inv.qr&&$('#qr').src!==inv.qr)$('#qr').src=inv.qr
+   $('#code').textContent=inv.code||''
+   $('#approveBox').hidden=!inv.code
+   $('#pairTitle').textContent=inv.code?T('核对配对码'):T('用手机相机扫码')
+   $('#pairHint').textContent=inv.code?T('确认手机上显示的数字与这里完全相同。不是你的手机就点取消。'):T('用 iPhone 相机扫码，在 Safari 打开。如果先看到 ngrok 的提醒页，点 Visit Site。批准后先启用 Face ID 并解锁，再在 10 分钟内用“分享 → 添加到主屏幕”。二维码 10 分钟内有效，只能配对一台。')
+   if(inv.code!==shownCode){shownCode=inv.code||'';$('#send').checked=false}
+  }else shownCode=''
+  if(offline){offline=false;$('#notice').textContent=''}
+ }catch{offline=true;$('#notice').textContent=T('未连接到常驻服务')}
+}
+$('#add').onclick=async()=>{await api('/invite',{}).catch(()=>{});update()}
+$('#cancel').onclick=async()=>{await api('/cancel',{}).catch(()=>{});update()}
+$('#approve').onclick=async()=>{
+ $('#approve').disabled=true
+ try{await api('/approve',{code:shownCode,send:$('#send').checked});$('#notice').textContent=T('已添加。回到手机按提示启用 Face ID。')}
+ catch{$('#notice').textContent=T('批准失败，请重新添加')}
+ $('#approve').disabled=false;update()
+}
+setInterval(update,2000);update()
+</script></html>

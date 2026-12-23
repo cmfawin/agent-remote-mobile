@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Agent Remote",
+  "short_name": "Agent Remote",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#f5f6fa",
+  "icons": [
+    {"src": "/ar-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "/ar-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable"}
+  ]
+}
