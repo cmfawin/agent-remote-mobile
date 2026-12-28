@@ -79,6 +79,10 @@ test('手机来源跨重启与缓存清理，直连审批仅原设备可见，�
  assert.equal(db.mobileThread({...thread,id:randomUUID()}),false)
  assert.throws(()=>db.mobileThread({...thread,projectId:'other'}))
  assert.throws(()=>db.mobileThread({...thread,cwd:'/other'}))
+ // Codex 不再返回编号时，原编号仍是该目录的项目才算没变
+ assert.equal(db.mobileThread({...thread,projectId:null,projects:['x','project']}),true)
+ assert.throws(()=>db.mobileThread({...thread,projectId:null,projects:['x']}))
+ assert.throws(()=>db.mobileThread({...thread,projectId:null}))
  const auth={id:'device',credential:'mock',store:db}
  const call=(path,params={},a=auth)=>codexRequest(path,{key,...params},()=>true,a)
  assert.equal((await call('/history?key='+key)).send.mobile,true)

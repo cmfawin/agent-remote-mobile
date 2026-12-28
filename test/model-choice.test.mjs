@@ -107,6 +107,13 @@ test('Codex：没被占用就直接发起并原样带回权限；被占用时不
  assert.deepEqual(sandboxOf(JSON.stringify(managed()),cwd),{type:'readOnly',networkAccess:false})
  for(const odd of [{...folder,network:'enabled'},managed(file('/别处','write'),special('slash_tmp','write'),special('tmpdir','write')),managed(file(cwd,'deny')),{type:'未知'}])
   assert.equal(sandboxOf(JSON.stringify(odd),cwd),null)
+ // 多数会话没有项目编号，只凭目录和会话 ID 也能发送，被占用时照常排队
+ thread.projectId=null
+ put({type:'disabled'},'never')
+ assert.equal((await again(4)).ok,true);assert.deepEqual([turns.length,queued],[3,2])
+ busy=true
+ assert.equal((await again(5)).ok,true);assert.deepEqual([turns.length,queued],[3,3])
+ busy=false;thread.projectId='p'
  turns.length=1
  // 新建
  assert.deepEqual((await codexModels()).current,{model:'m-b',effort:'high'})

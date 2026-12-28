@@ -1,6 +1,6 @@
 # Agent Remote
 
-[简体中文](README.zh-CN.md) · [Download for Mac](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.1/agent-remote-installer.zip) · [Release notes](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.1)
+[简体中文](README.zh-CN.md) · [Download for Mac](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip) · [Release notes](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.2)
 
 ![Agent Remote. Start on your Mac. Pick up on your iPhone.](assets/en/hero.png)
 
@@ -76,7 +76,7 @@ Switching languages leaves your conversations, project names, files, and command
 
 ## Setup
 
-[Download the installer](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.1/agent-remote-installer.zip), unzip it, and open the folder containing `install.sh`. If you cloned the repository, use the [installer folder](installer/).
+[Download the installer](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip), unzip it, and open the folder containing `install.sh`. If you cloned the repository, use the [installer folder](installer/).
 
 ### What you’ll need
 

@@ -86,6 +86,10 @@ function destinations(projects){
  }
  return options
 }
+// Codex 多数会话不带项目编号。目标由目录和会话 ID 确定（key 已含两者），两边都有编号且不同才算换了项目。
+const moved=(t,id)=>!!t.projectId&&!!id&&t.projectId!==id
+// 投递前重新核对目录仍是有效项目；会话带编号时，编号也必须对上。
+const placed=async t=>destinations(await pages('project/list',{})).some(x=>x.cwd===t.cwd&&(!t.projectId||x.id===t.projectId))
 // 装了 ChatGPT 但没用过 Codex 时还没有这个文件，按没有会话处理。
 function desktopState(){
  try{return JSON.parse(readFileSync(join(homedir(),'.codex','.codex-global-state.json'),'utf8'))}
@@ -110,7 +114,7 @@ async function catalog(id){
   if(!['vscode','cli','appServer'].includes(t.source))continue
   const key=keyOf(t.cwd,t.id)
   if(items.has(t.id)&&items.get(t.id).key!==key)throw Error('Codex 会话归属冲突')
-  items.set(t.id,{key,project:hash(t.cwd),name:basename(t.cwd)||t.cwd,cwd:t.cwd,id:t.id,projectId:t.projectId,
+  items.set(t.id,{key,project:hash(t.cwd),name:basename(t.cwd)||t.cwd,cwd:t.cwd,id:t.id,projectId:t.projectId,projects:[...roots.get(t.cwd)],
    desktopFile:t.source==='vscode'&&t.originator==='Codex Desktop'?t.path:null,
    status:t.status?.activeFlags?.includes('waitingOnApproval')?'auth':t.status?.activeFlags?.includes('waitingOnUserInput')?'ask':t.status?.type==='active'?'run':null,
    title:(t.name||t.preview||'未命名会话').replace(/\s+/g,' ').slice(0,100),time:t.updatedAt*1000,
@@ -328,7 +332,7 @@ export async function pollCodex(c){
  const job=pending(c.key)
  if(!job||job.tag!==c.tag||job.sending)return
  const t=(await catalog(c.id)).items.get(c.id)
- if(!t||t.key!==c.key||t.cwd!==c.cwd||t.projectId!==c.projectId||pending(c.key)!==job)return
+ if(!t||t.key!==c.key||t.cwd!==c.cwd||moved(t,c.projectId)||pending(c.key)!==job)return
  const data=job.approvals?.status()?[]:await trackedTurns(t,job)
  await checkDesktop(t,job,data)
  if(pending(c.key)===job)return progress(t,job,data)
@@ -388,10 +392,10 @@ function progress(t,job,data,auth){
  return result
 }
 function inspectTurn(t,job,data,auth){
- if(job.projectId!==t.projectId)return {state:'error',tools:[],note:'会话项目已变化，停止跟踪'}
+ if(moved(t,job.projectId))return {state:'error',tools:[],note:'会话项目已变化，停止跟踪'}
 
  if(job.approvals?.status()){
-  const card=job.projectId===t.projectId?job.approvals.view(auth):null
+  const card=!moved(t,job.projectId)?job.approvals.view(auth):null
   return {state:'waiting',phase:job.approvals.status(),tools:[],card,note:card?'等待你的确认':'请用发起任务的设备查看，或核对项目和设备权限'}
  }
  const finish=(state,note,answer='')=>{
@@ -423,11 +427,11 @@ function inspectTurn(t,job,data,auth){
 export async function recheckCodex(c){
  if(c.kind==='direct'?!c.turnId:c.kind!=='queue'||!c.payloadHash)return null
  const t=await check(c.key)
- if(!t||t.id!==c.id||t.projectId!==c.projectId||t.cwd!==c.cwd)return null
+ if(!t||t.id!==c.id||moved(t,c.projectId)||t.cwd!==c.cwd)return null
  const result=inspectTurn(t,c,await trackedTurns(t,c))
  if(result.state!=='done')return null
  const actual=await check(c.key)
- if(actual?.projectId!==t.projectId||actual?.id!==t.id)return null
+ if(!actual||moved(actual,t.projectId)||actual.id!==t.id)return null
  const message={role:'assistant',text:result.answer}
  attachPreviews(t,[message])
  return {answer:result.answer,previews:message.previews}
@@ -472,10 +476,10 @@ export async function codexRequest(path,q,allowed,auth){
  if(path==='/codex/queue-action'){
   const stale=blocked('任务状态已变化，请刷新原会话')
   if(!job||job.kind!=='queue'||job.sending||job.deviceId!==auth?.id||job.tag!==q.tag||
-     job.id!==t.id||job.projectId!==t.projectId||job.time>Date.now()-90000)return stale
+     job.id!==t.id||moved(t,job.projectId)||job.time>Date.now()-90000)return stale
   const data=await trackedTurns(t,job)
   const actual=await check(key)
-  if(!allowed()||pending(key)!==job||!actual||actual.projectId!==t.projectId||
+  if(!allowed()||pending(key)!==job||!actual||moved(actual,t.projectId)||
      data.some(turn=>belongs(turn,job))||queueStatus(actual,job).queueAction!==q.action)return stale
   if(q.action==='open'){
    if(job.openedAt>Date.now()-30000)return blocked('已请求打开，请稍后再试')
@@ -498,7 +502,7 @@ export async function codexRequest(path,q,allowed,auth){
   }
   if(!allowed())return {state:'error',tools:[],note:'请重新打开会话'}
   const result=active&&pending(key)===job?progress(t,job,data,auth):auth?.store?.result(auth.id,key,q.tag,t.projectId)
-  if(active&&result&&result.state!=='error'&&job.projectId===t.projectId){
+  if(active&&result&&result.state!=='error'&&!moved(t,job.projectId)){
    const matches=data.filter(turn=>belongs(turn,job))
    const turn=matches.length===1?matches[0]:null
    if(job.turnId||turn?.items.filter(i=>i.type==='userMessage').length===1){
@@ -522,7 +526,7 @@ export async function codexRequest(path,q,allowed,auth){
   return result
  }
  if(path==='/codex/decision'){
-  if(job&&job.tag===q.tag&&job.id===t.id&&job.projectId===t.projectId&&job.approvals?.decide(q,auth))return {ok:true}
+  if(job&&job.tag===q.tag&&job.id===t.id&&!moved(t,job.projectId)&&job.approvals?.decide(q,auth))return {ok:true}
   return blocked('验证失败或请求已失效，请核对最新状态')
  }
  if(path!=='/send'||typeof q.text!=='string'||!q.text.trim()||q.text.length>1000)return blocked('无法发送这条消息')
@@ -540,16 +544,15 @@ export async function codexRequest(path,q,allowed,auth){
   next.rights=rightsOf(t)
   if(!next.rights&&choice){jobs.delete(key);return blocked('无法确认此会话原来的权限，不能更换模型，消息没有发送','busy')}
   if(next.rights){
-   const token=hash(JSON.stringify([t.projectId,t.cwd]))
-   if(!await destination(t.project,token)||!allowed())throw Error()
+   if(!await placed(t)||!allowed())throw Error()
    next.text=text
    next.choice=choice
-   if(await startMobileTurn({...t,token},next,allowed))return {ok:true,tag}
+   if(await startMobileTurn(t,next,allowed))return {ok:true,tag}
    // 桌面队列不能指定模型。选了模型又被占用时停下，不改用原模型发送。
    if(choice){jobs.delete(key);return blocked(occupiedNote+'，消息没有发送','busy')}
    // 只有明确被占用且尚未提交轮次才可排队，重新核对同一目标。
    const actual=await check(key)
-   if(!actual||actual.projectId!==t.projectId||!await destination(t.project,token))throw Error()
+   if(!actual||moved(actual,t.projectId)||!await placed(actual))throw Error()
   }
   if(!allowed())throw Error()
   checkpoint(t,next,'queue')
@@ -571,7 +574,7 @@ async function destination(project,token){
 // 桌面侧栏在首次打开会话时同步项目分组。仅导航到刚创建的原会话，不附带消息。
 async function showCreatedThread(id,target){
  const actual=(await catalog(id)).items.get(id)
- if(!actual||actual.cwd!==target.cwd||actual.projectId!==target.projectId)return
+ if(!actual||actual.cwd!==target.cwd||moved(actual,target.projectId))return
  await openThread(id)
 }
 async function openThread(id){
@@ -651,9 +654,8 @@ async function startMobileTurn(t,job,allowed,first=false){
   job.projectId=t.projectId
   job.id=thread.id
   if(!/^[0-9a-f-]{36}$/i.test(thread.id)||thread.ephemeral||result.cwd!==t.cwd||thread.cwd!==t.cwd||
-     thread.projectId!==t.projectId||(!first&&thread.id!==t.id)||thread.status.type!=='idle')throw Error('会话身份无法确认')
-  const dest=await destination(t.project,t.token)
-  if(!dest||dest.id!==t.projectId||!allowed())throw Error('授权或项目已变化')
+     (first?thread.projectId!==t.projectId:moved(thread,t.projectId))||(!first&&thread.id!==t.id)||thread.status.type!=='idle')throw Error('会话身份无法确认')
+  if(!await placed(t)||!allowed())throw Error('授权或项目已变化')
   checkpoint(t,job,'direct')
   job.asked=true
   const {turn}=await client.request('turn/start',{threadId:thread.id,...job.rights,...job.choice,input:[{type:'text',text:job.text}],clientUserMessageId:job.tag})
@@ -680,7 +682,7 @@ export async function createCodex(q,deviceId,allowed,task,store){
  const result=(async()=>{
   const dest=await destination(q.project,q.target)
   if(!dest||!allowed())return blocked('项目或设备权限已变化，请返回项目刷新')
-  const t={project:dest.project,token:dest.token,cwd:dest.cwd,projectId:dest.id}
+  const t={project:dest.project,cwd:dest.cwd,projectId:dest.id}
   if(q.extra!==undefined&&q.extra.indexOf(dest.cwd)<0)return blocked('附件不属于此项目，请重新上传')
   let choice
   try{choice=await chosen(q)}catch{return blocked('所选模型暂不可用，会话没有创建，请返回项目重新新建')}

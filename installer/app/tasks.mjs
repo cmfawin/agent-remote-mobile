@@ -92,7 +92,8 @@ export function taskStore(dir){
   mobileThread(t){
    const row=origin.get(digest(t.id))
    if(!row)return false
-   if(row.binding!==digest([t.cwd,t.projectId]))throw Error('手机会话项目已变化')
+   // Codex 之后可能不再返回项目编号，此时核对原编号是否仍是该目录的项目
+   if(!(t.projectId?[t.projectId]:t.projects||[]).some(p=>row.binding===digest([t.cwd,p])))throw Error('手机会话项目已变化')
    return true
   },
   begin(device,q){
@@ -180,7 +181,8 @@ export function taskStore(dir){
    if(typeof tag!=='string'||typeof key!=='string')return null
    const row=byTag.get(tag,key,device)
    if(!row?.result||Date.now()-row.updated>trackingLimit)return null
-   if(JSON.parse(row.context).projectId!==projectId)return null
+   const from=JSON.parse(row.context).projectId
+   if(from&&projectId&&from!==projectId)return null
    return JSON.parse(row.result)
   },
   close(){clearInterval(timer);db.close()}
