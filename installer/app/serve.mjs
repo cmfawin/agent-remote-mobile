@@ -19,6 +19,7 @@ import {recheckClaude,classify,start,progress,wake} from './resume.mjs'
 import {receive,attach,UPLOAD_BODY} from './uploads.mjs'
 import {outboxList,outboxChunk} from './outbox.mjs'
 import {withText} from './i18n.mjs'
+import {openChoices} from './choices.mjs'
 
 // Claude Desktop 仅保存采样比例和时间。只读最新记录，不混合多个组织的用量。
 export function claudeUsage(){
@@ -244,7 +245,7 @@ export function startServe({list,index,messages,html,origin='',tunnel='',noPassk
    nonces.set(data.iv,now)
    for(const [k,v] of nonces)if(now-v>180000)nonces.delete(k)
    if((req.url==='/upload')!==(q.path==='/upload'))return fail('bad-path')
-   if((req.url==='/download')!==(q.path==='/outbox/get'))return fail('bad-path')
+   if((req.url==='/download')!==(q.path==='/outbox/get'||q.path==='/artifacts/get'))return fail('bad-path')
    let out
    if(home){
     if(transfers.get(data.device)!==transfer||transfer.until<now||attempt.until<now||!db.devices.includes(parent))return send(res,{},410)
@@ -459,16 +460,22 @@ export function startServe({list,index,messages,html,origin='',tunnel='',noPassk
       const url=new URL(p,'http://x'),t=index().items.get(url.searchParams.get('key'))
       if(!t?.exists)out={unavailable:true}
       else{
-       out=messages(t,url.searchParams.get('before'))
+       const {last,...history}=messages(t,url.searchParams.get('before'))
+       out=history
        if(!url.searchParams.get('before')&&writable(t,d)){
         const c=await classify(t)
         const job=jobs.get(t.key)
         out.send=job&&job.deviceId!==d.id?{mode:'busy',reason:'另一台设备的任务正在处理'}:
          {canWake:c.mode==='wake',mode:c.mode,reason:c.reason,perm:t.perm,job:job&&!job.final?job.tag:null}
+        if(['direct','wake'].includes(out.send.mode)&&!out.send.job)out.choices=openChoices(t,last)||undefined
        }
       }
      }else if(p==='/models'||p==='/preview'){
       out={ok:false}
+     }else if(p==='/choices'){
+      // 桌面版在回答结束后稍晚才写入选项，手机据此补查
+      const t=index().items.get(q.key)
+      out={choices:writable(t,d)&&!sending.has(t.key)&&!(jobs.has(t.key)&&!jobs.get(t.key).final)?openChoices(t,messages(t,null).last):null}
      }else if(p==='/wake'){
       const t=index().items.get(q.key)
       if(!writable(t,d))out={ok:false,reason:'此会话未开放唤醒'}
@@ -482,13 +489,22 @@ export function startServe({list,index,messages,html,origin='',tunnel='',noPassk
      }else if(p==='/send'){
       const t=index().items.get(q.key)
       let r=null,why='此会话不允许从手机发送'
+      // 点选项发来的消息，须仍是当前问题的选项
+      const current=()=>{
+       if(q.answering===undefined)return true
+       try{
+        const c=openChoices(index().items.get(t.key),messages(t,null).last)
+        return c?.after===q.answering&&c.list.includes(q.text)
+       }catch{return false}
+      }
       if(writable(t,d))try{r=await withFiles(q)}catch(e){why=e.message}
       if(!r||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000)out={ok:false,reason:why}
       else if(sending.has(t.key)||jobs.has(t.key)&&!jobs.get(t.key).final)out={ok:false,mode:'busy',reason:'上一条消息还在处理'}
+      else if(!current())out={ok:false,mode:'stale',reason:'这个问题已有新进展，消息没有发送，请刷新查看'}
       else{
        sending.add(t.key)
        try{
-        const job=await start(t,r.text.trim()+(r.extra||''),()=>stillAllowed(t),j=>{
+        const job=await start(t,r.text.trim()+(r.extra||''),()=>stillAllowed(t)&&current(),j=>{
          const {key,dir,cwd,sid,host}=t
          task.watch(key,j.tag,{agent:'claude',t:{key,dir,cwd,sid,host,exists:true},offset:j.offset,sum:j.sum,pid:j.pid})
          j.deviceId=d.id

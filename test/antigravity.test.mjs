@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,writeFileSync,mkdirSync,realpathSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync,mkdirSync,realpathSync,symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -150,4 +150,38 @@ test('额度换算成已用比例，用尽与读不到分开，成功结果短�
  assert.equal(await a.usage(),null)
  assert.equal((await a.usage()).week.used,50)
  await a.usage();assert.equal(n,2)
+})
+
+test('会话产出文件：只列顶层普通文件、分块读取、校验权限与文件变化',async t=>{
+ const s=setup(t),id=s.add([s.uri]),dir=join(s.root,'brain',id)
+ const big=Buffer.alloc(300*1024,65);big[0]=35;big[big.length-1]=90
+ writeFileSync(join(dir,'report.md'),big)
+ writeFileSync(join(dir,'note.txt'),'hello')
+ writeFileSync(join(dir,'shot.png'),Buffer.from([137,80,78,71]))
+ writeFileSync(join(dir,'doc.pdf'),Buffer.from('%PDF-1.4'))
+ writeFileSync(join(dir,'empty.txt'),'')
+ writeFileSync(join(dir,'.hidden'),'secret')
+ writeFileSync(join(dir,'report.md.metadata.json'),'{}')
+ writeFileSync(join(dir,'report.md.resolved'),'old')
+ writeFileSync(join(dir,'report.md.resolved.0'),'old0')
+ mkdirSync(join(dir,'sub'));writeFileSync(join(dir,'sub','nested.md'),'nested')
+ symlinkSync(join(dir,'note.txt'),join(dir,'link.txt'))
+ const a=createAntigravity({root:s.root,call:async()=>({ok:true,steps:[]})}),key=(await a.list()).rows[0].key
+ const h=await a.request('/history?key='+key,{},allowed,{id:'d'})
+ assert.equal(h.artifacts,4)
+ const hRO=await a.request('/history?key='+key,{},()=>false,{id:'d'})
+ assert.equal(hRO.artifacts,undefined)
+ assert.deepEqual(await a.request('/artifacts',{key},()=>false,{id:'d'}),{ok:false,reason:'此设备未开放下载'})
+ const list=await a.request('/artifacts',{key},allowed,{id:'d'})
+ assert.equal(list.ok,true)
+ assert.deepEqual(new Map(list.files.map(f=>[f.name,f.kind])),new Map([['report.md','markdown'],['note.txt','text'],['shot.png','image'],['doc.pdf','']]))
+ const md=list.files.find(f=>f.name==='report.md')
+ assert.deepEqual(await a.request('/artifacts/get',{key,id:md.id,offset:0},()=>false,{id:'d'}),{ok:false,reason:'此设备未开放下载'})
+ const c1=await a.request('/artifacts/get',{key,id:md.id,offset:0},allowed,{id:'d'})
+ const c2=await a.request('/artifacts/get',{key,id:md.id,offset:c1.raw.length},allowed,{id:'d'})
+ assert.ok(Buffer.isBuffer(c1.raw)&&Buffer.isBuffer(c2.raw))
+ assert.deepEqual(Buffer.concat([c1.raw,c2.raw]),big)
+ assert.equal((await a.request('/artifacts/get',{key,id:md.id,offset:big.length},allowed,{id:'d'})).ok,false)
+ writeFileSync(join(dir,'report.md'),'changed')
+ assert.deepEqual(await a.request('/artifacts/get',{key,id:md.id,offset:0},allowed,{id:'d'}),{ok:false,reason:'文件已变化或不存在，请刷新'})
 })

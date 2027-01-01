@@ -1,6 +1,6 @@
 # Agent Remote
 
-[简体中文](README.zh-CN.md) · [Download for Mac](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip) · [Release notes](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.2)
+[简体中文](README.zh-CN.md) · [Download for Mac](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.3/agent-remote-installer.zip) · [Release notes](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.3)
 
 ![Agent Remote. Start on your Mac. Pick up on your iPhone.](assets/en/hero.png)
 
@@ -50,6 +50,8 @@ The project folder is how you find a conversation. Each agent still has its own 
 | Start a chat in an existing project | No | Yes | Yes |
 | Pick a model and reasoning effort | No | Direct sessions | Yes |
 | Handle approval prompts | On the Mac | Supported requests in direct sessions | Commands, file access, and questions |
+| Tap the reply buttons under an answer | Yes | No | No |
+| View and download a session’s output files | No | No | Yes |
 
 The model and effort options come from the desktop app. How often you see progress depends on the records each app makes available. Open Agent Remote to check for updates. There are no push notifications yet.
 
@@ -76,7 +78,7 @@ Switching languages leaves your conversations, project names, files, and command
 
 ## Setup
 
-[Download the installer](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip), unzip it, and open the folder containing `install.sh`. If you cloned the repository, use the [installer folder](installer/).
+[Download the installer](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.3/agent-remote-installer.zip), unzip it, and open the folder containing `install.sh`. If you cloned the repository, use the [installer folder](installer/).
 
 ### What you’ll need
 

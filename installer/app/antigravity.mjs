@@ -3,12 +3,13 @@
 import {DatabaseSync} from 'node:sqlite'
 import {request} from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
-import {readFileSync,readdirSync,statSync,openSync,readSync,closeSync,fstatSync,constants} from 'node:fs'
+import {readFileSync,readdirSync,statSync,lstatSync,openSync,readSync,closeSync,fstatSync,constants} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {trackingLimit} from './tasks.mjs'
 import {quick} from './codex.mjs'
+import {DOWN_CHUNK} from './outbox.mjs'
 
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,24)
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
@@ -74,7 +75,43 @@ function modelMenu({models=[],groups=[],base}){
 
 export function createAntigravity({root=join(homedir(),'.gemini','antigravity'),call=socketCall}={}){
  const jobs=new Map(),sending=new Set(),seen=new Map(),challenges=new Map()
- const transcript=id=>join(root,'brain',id,'.system_generated','logs','transcript_full.jsonl')
+ const brainDir=id=>join(root,'brain',id)
+ const transcript=id=>join(brainDir(id),'.system_generated','logs','transcript_full.jsonl')
+ const artifactKind=(name,size)=>{
+  if(size<=512*1024&&/\.(?:md|markdown)$/i.test(name))return 'markdown'
+  if(size<=512*1024&&/\.(?:txt|json|csv|tsv|yml|yaml|xml|log|html|htm|css|js|mjs|ts|py|sh|sql)$/i.test(name))return 'text'
+  if(size<=5*1024*1024&&/\.(?:png|jpe?g|webp|gif|svg)$/i.test(name))return 'image'
+  return ''
+ }
+ // 会话产出文件：只列当前会话 brain 目录顶层的非隐藏普通文件，排除内部元数据和快照，不含符号链接。
+ function artifacts(t){
+  const dir=brainDir(t.id)
+  let entries
+  try{entries=readdirSync(dir,{withFileTypes:true})}catch{return []}
+  const files=[]
+  for(const e of entries){
+   if(!e.isFile()||e.name.startsWith('.')||/\.metadata\.json$/i.test(e.name)||/\.resolved(?:\.\d+)?$/i.test(e.name))continue
+   try{
+    const s=lstatSync(join(dir,e.name))
+    if(s.isFile()&&s.size>0)files.push({id:hash(JSON.stringify([t.id,e.name,s.size,s.mtimeMs])),name:e.name,size:s.size,time:s.mtimeMs,kind:artifactKind(e.name,s.size)})
+   }catch{}
+  }
+  return files.sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name,'zh')).slice(0,50)
+ }
+ function artifactChunk(t,id,offset){
+  const f=typeof id==='string'&&artifacts(t).find(x=>x.id===id)
+  if(!f||!Number.isSafeInteger(offset)||offset<0||offset>=f.size)return null
+  let fd
+  try{
+   fd=openSync(join(brainDir(t.id),f.name),constants.O_RDONLY|constants.O_NOFOLLOW)
+   const s=fstatSync(fd)
+   if(!s.isFile()||s.size!==f.size)return null
+   const buf=Buffer.alloc(Math.min(DOWN_CHUNK,f.size-offset))
+   const n=readSync(fd,buf,0,buf.length,offset)
+   return n===buf.length?buf:null
+  }catch{return null}
+  finally{if(fd!==undefined)closeSync(fd)}
+ }
  const archived=id=>{
   // 标题可能含任意文字，先去掉引号内的内容再找归档标记。
   try{return /\barchived:\s*true\b/.test(readFileSync(join(root,'annotations',id+'.pbtxt'),'utf8').replace(/"(?:\\.|[^"\\])*"/g,''))}
@@ -407,10 +444,18 @@ export function createAntigravity({root=join(homedir(),'.gemini','antigravity'),
     if(before===null&&allowed()){
      const job=pending(t.key),menu=quick(models(t))
      out.send=job?job.deviceId===auth.id?{mode:'direct',job:job.tag}:{mode:'busy',reason:'另一台设备的任务正在处理'}:await classify(t)
+     out.artifacts=artifacts(t).length
      if(!job&&auth.store)await this.observe(auth.store,t)
      if(out.send.mode==='direct')out.models=await menu
     }
     return out
+   }
+   if(path==='/artifacts'){
+    return allowed()?{ok:true,files:artifacts(t)}:{ok:false,reason:'此设备未开放下载'}
+   }
+   if(path==='/artifacts/get'){
+    const chunk=allowed()?artifactChunk(t,q.id,q.offset):null
+    return chunk?{raw:chunk}:{ok:false,reason:allowed()?'文件已变化或不存在，请刷新':'此设备未开放下载'}
    }
    if(!allowed())return {state:'error',tools:[],note:'设备无发送权限',...blocked('设备无发送权限')}
    if(path==='/progress'){

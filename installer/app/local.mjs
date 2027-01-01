@@ -1,6 +1,7 @@
 // 本机只读工作台。启动命令 node local.mjs，不接受客户端指定的文件路径。
 import {readingAsset} from './reading-assets.mjs'
 import {recordScope,asUser} from './resume.mjs'
+import {readChoices} from './choices.mjs'
 import {createServer} from 'node:http'
 import {readFileSync,readdirSync,statSync,lstatSync,openSync,readSync,closeSync,fstatSync,constants} from 'node:fs'
 import {join,basename,isAbsolute} from 'node:path'
@@ -45,6 +46,8 @@ function index(){
     if(ambiguous)previous.ambiguous=true
     items.set(key,{key,ambiguous,project:hash(dir),dir,cwd:m.cwd,name:test?'No folder（测试会话）':basename(dir)||dir,host:m.sessionId,sid:m.cliSessionId,
      title:typeof m.title==='string'&&m.title.trim()?m.title:'未命名会话',time:Number(m.lastActivityAt)||0,exists,perm:typeof m.permissionMode==='string'?m.permissionMode:''})
+    // 不可枚举，避免随会话列表发给手机
+    Object.defineProperty(items.get(key),'choices',{value:readChoices(m.answerBox)})
     hosts.set(m.sessionId,items.get(key))
    }catch{skipped++}
   }
@@ -93,7 +96,7 @@ function messages(t,before){
   let end=before===null?info.size:Number(before)
   if(!Number.isSafeInteger(end)||end<0||end>info.size)throw Error()
   const page=[],limit=Math.max(0,end-16*1024*1024)
-  let carry=Buffer.alloc(0),next=null
+  let carry=Buffer.alloc(0),next=null,last
   while(end>limit&&page.length<20){
    const start=Math.max(limit,end-128*1024)
    const block=Buffer.alloc(end-start)
@@ -119,13 +122,14 @@ function messages(t,before){
      text=m[1]
     }
     if(!text.trim()||/^<(local-command|command-name|system-reminder|task-notification)/.test(text))continue
+    last??=r.uuid
     page.unshift(r.isMeta||asUser(r)?{role:r.type,text,phone:true}:{role:r.type,text})
     if(page.length===20){next=start+i+1;break}
    }
    carry=data.subarray(0,Math.max(0,right))
    end=start
   }
-  return {key:t.key,page,next:(next??end)||null}
+  return {key:t.key,page,next:(next??end)||null,last}
  }finally{closeSync(fd)}
 }
 let pending

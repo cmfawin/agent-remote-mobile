@@ -90,8 +90,11 @@ const EN={
 '已达参考额度':'Limit reached','额度即将用尽':'Almost used up','用量已达 70%':'Over 70% used','● 在线':'● Online','本地估算 · {0}':'Local estimate · {0}','月请求':'Requests','{0} / {1} 次':'{0} / {1}','出站流量':'Data out','{0} 重置（UTC）':'Resets {0} (UTC)','已校准':'Calibrated','校准用量':'Calibrate',
 '请求上限为免费版参考值，以账户后台为准。':'Limits are for the free plan. Your ngrok dashboard has the actual figures.','校准 ngrok 用量':'Calibrate ngrok usage','从 {0} 填入本月累计已用量。保存后，所有配对设备从此数值继续累计。':'Enter this month’s totals from {0}. All paired devices count up from there.','ngrok 用量后台 ↗':'your ngrok usage page ↗','上次校准 {0}':'Last calibrated {0}',
 '请求次数（Reqs）':'Requests (Reqs)','填入本月请求总数':'Total requests this month','出站流量（Transfer out，MB）':'Transfer out (MB)','填入已用 MB，支持小数':'MB used, decimals are fine','取消':'Cancel','保存校准':'Save','请求次数请填整数，流量请填非负数字（MB）':'Use a whole number for requests and a positive number for MB','未确认是否保存，请刷新后核对':'Couldn’t confirm it was saved. Refresh to check',
+// 选项按钮
+'快捷回复':'Quick replies','这个问题已有新进展，消息没有发送，请刷新查看':'This question has moved on. Nothing was sent. Refresh to check',
 // 文件传输
 '上传失败':'Upload failed','上传未完成':'Upload didn’t finish','下载失败':'Download failed','读取失败，请刷新重试':'Couldn’t load. Refresh to try again','暂无待取文件':'No files waiting','已下载':'Downloaded','保存到手机（{0} 个）':n=>'Save to phone ('+n1(n,'file')+')','正在下载…':'Downloading…','全部下载（{0} 个，{1}）':(n,size)=>'Download all ('+n1(n,'file')+', '+size+')',
+'产出文件':'Artifacts','产出 {0}':'Files {0}','暂无产出文件':'No artifacts yet','查看':'View','下载':'Download','保存':'Save','返回列表':'Back to list','保存到手机':'Save to phone','无法预览此文件，请下载查看':'Preview unavailable. Download to view',
 '已锁定，请重新解锁后继续':'Locked. Unlock to continue','服务器拒绝（{0}），请刷新':'Rejected by server ({0}). Refresh','网络中断，点“全部下载”继续，已下完的文件不会重下':'Connection lost. Tap “Download all” to continue. Finished files are kept','系统分享失败，请重试':'Couldn’t open the share sheet. Try again',
 // Mac 管理页
 '设备管理':'Device management','设备管理 · 仅限本机':'Device management · This Mac only','手机访问':'Phone access','手机入口：':'Phone address: ','。已添加的手机打开即可查看 Mac 上 Claude、Codex 和 Antigravity 的本地项目（不含 No folder），每次打开需 Face ID。Mac 须开机、不睡眠并联网。':'. Phones you’ve added can open it to see your Claude, Codex, and Antigravity projects. Sessions without a folder aren’t included. Face ID is required each time. Keep the Mac on, awake, and online.',

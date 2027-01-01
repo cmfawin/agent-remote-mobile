@@ -1,6 +1,6 @@
 # Agent Remote
 
-[English](README.md) · [下载 Mac 安装包](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip) · [版本说明](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.2)
+[English](README.md) · [下载 Mac 安装包](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.3/agent-remote-installer.zip) · [版本说明](https://github.com/cmfawin/agent-remote-mobile/releases/tag/v1.0.0-beta.3)
 
 ![Agent Remote · 在 Mac 上开始，在 iPhone 上继续](assets/hero.png)
 
@@ -74,6 +74,8 @@ Agent Remote 把 Mac 上的 Claude、Codex 和 Antigravity 放进同一个手机
 | 在已有项目中新建会话 | 暂不支持 | 支持 | 支持 |
 | 选择模型和思考强度 | 暂不支持 | 直连时可选 | 支持 |
 | 手机审批 | 需回 Mac | 支持直连任务的部分请求 | 命令、读写文件及选择题 |
+| 点选回答下方的回复按钮 | 支持 | 暂不支持 | 暂不支持 |
+| 查看和下载会话的产出文件 | 暂不支持 | 暂不支持 | 支持 |
 
 模型和思考强度以助手实际提供的选项为准。新会话不会带入其他会话的聊天记录。
 
@@ -98,7 +100,7 @@ Agent Remote 把 Mac 上的 Claude、Codex 和 Antigravity 放进同一个手机
 
 ## 快速开始
 
-[下载 Mac 安装包](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.2/agent-remote-installer.zip)，解压后打开包含 `install.sh` 的文件夹。如果下载了整个仓库，打开 [installer 目录](installer/)。
+[下载 Mac 安装包](https://github.com/cmfawin/agent-remote-mobile/releases/download/v1.0.0-beta.3/agent-remote-installer.zip)，解压后打开包含 `install.sh` 的文件夹。如果下载了整个仓库，打开 [installer 目录](installer/)。
 
 ### 1. 准备 Mac 和 iPhone
 

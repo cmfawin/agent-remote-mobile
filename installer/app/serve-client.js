@@ -106,6 +106,7 @@ async function submitTask(path,data){
 const phonePreview=(key,id)=>call('/preview',{key,id},60000)
 const phoneModels=(key,agent)=>call('/models',{key,agent})
 const phoneCreate=(agent,project,target,text,requestId,files,choice)=>submitTask(agent==='Antigravity'?'/antigravity/create':'/codex/create',{project,target,text:withText(text,files),requestId,...withFiles(files),...choice})
+const phoneChoices=key=>call('/choices',{key})
 const phoneWake=key=>call('/wake',{key},45000)
 const phoneSend=(key,text,files,choice)=>submitTask('/send',{key,text:withText(text,files),requestId:crypto.randomUUID(),...withFiles(files),...choice})
 // 附件按 128 KB 分块，直接发送密文二进制（明文为 4 字节头长度 + JSON 头 + 文件块）。
@@ -537,11 +538,12 @@ function calibrateTraffic(area,n,stamp){
 // 下载完的文件只存在本页内存里，点“保存到手机”调用系统分享，可一次存入相册或“文件”。
 const outbox={files:null,at:0,got:new Map(),pct:{},busy:false,note:''}
 const sizeText=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'
-const fileType=name=>({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',heic:'image/heic',gif:'image/gif',webp:'image/webp',pdf:'application/pdf',mp4:'video/mp4',mov:'video/quicktime',txt:'text/plain',zip:'application/zip'}[name.split('.').pop().toLowerCase()]||'application/octet-stream')
-async function downloadChunk(id,offset){
+const fileType=name=>({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',heic:'image/heic',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',pdf:'application/pdf',mp4:'video/mp4',mov:'video/quicktime',txt:'text/plain',md:'text/markdown',markdown:'text/markdown',json:'application/json',csv:'text/csv',html:'text/html',htm:'text/html',zip:'application/zip',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[name.split('.').pop().toLowerCase()]||'application/octet-stream')
+async function downloadChunk(id,offset,path='/outbox/get',sessionKey){
  const key=await crypto.subtle.importKey('raw',unhex(stored.key),'AES-GCM',false,['encrypt','decrypt'])
  const iv=crypto.getRandomValues(new Uint8Array(12))
- const box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode('/download')},key,encoder.encode(JSON.stringify({path:'/outbox/get',session:sessionToken,id,offset,ts:Date.now()})))
+ const payload={path,session:sessionToken,id,offset,ts:Date.now(),...(sessionKey?{key:sessionKey}:{})}
+ const box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode('/download')},key,encoder.encode(JSON.stringify(payload)))
  const r=await fetch('/download',{method:'POST',headers:{'Content-Type':'application/json','ngrok-skip-browser-warning':'1'},body:JSON.stringify({device:stored.id,iv:toHex(iv),box:b64(box)}),signal:AbortSignal.timeout(90000)})
  if(r.status===401){sessionToken=null;throw Object.assign(Error(),{locked:true})}
  if(!r.ok)throw Object.assign(Error(),{status:r.status})
@@ -552,12 +554,12 @@ async function downloadChunk(id,offset){
  if(raw)return new Uint8Array(plain)
  throw Object.assign(Error(JSON.parse(new TextDecoder().decode(plain)).reason||T('下载失败')),{server:true})
 }
-async function downloadFile(f,onProgress){
+async function downloadFile(f,onProgress,path='/outbox/get',sessionKey){
  const parts=[]
  for(let at=0;at<f.size;){
   let part
   for(let tries=0;;tries++){
-   try{part=await downloadChunk(f.id,at);break}
+   try{part=await downloadChunk(f.id,at,path,sessionKey);break}
    catch(e){
     if(ended||e.locked||e.server||e.status&&e.status<500||tries>=5)throw e
     await new Promise(ok=>setTimeout(ok,Math.min(8000,1000*2**tries)))
@@ -567,6 +569,8 @@ async function downloadFile(f,onProgress){
  }
  return new File(parts,f.name,{type:fileType(f.name)})
 }
+async function phoneArtifacts(key){return call('/artifacts',{key})}
+async function phoneArtifactFile(key,f,onProgress){return downloadFile(f,onProgress,'/artifacts/get',key)}
 async function loadOutbox(){
  if(!outbox.busy&&Date.now()-outbox.at>15000){
   outbox.at=Date.now()
